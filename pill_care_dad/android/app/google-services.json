@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1059327430944",
+    "project_id": "pill-care-dad",
+    "storage_bucket": "pill-care-dad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1059327430944:android:23308484e333c9289c4745",
+        "android_client_info": {
+          "package_name": "com.example.pill_care_dad"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDXibymoKA6A2vKE9CMCyKsIbf-CMIU87k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
