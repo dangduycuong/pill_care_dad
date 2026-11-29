@@ -25,33 +25,6 @@ class FirebaseService {
   }
 
   // Xác nhận đã uống thuốc: Mã hóa ảnh thành Base64 -> Lưu thẳng vào Firestore -> Trừ 1 viên
-  Future<void> confirmMedicationTaken({
-    required MedicationConfig currentConfig,
-    required File imageFile,
-  }) async {
-    final DateTime now = DateTime.now();
-
-    // Đọc file ảnh thành mảng byte và chuyển sang chuỗi Base64
-    final bytes = await imageFile.readAsBytes();
-    final String base64Image = base64Encode(bytes);
-
-    final newLog = MedicationLog(
-      id: '',
-      medName: currentConfig.medName,
-      strengthMg: currentConfig.strengthMg,
-      dosage: currentConfig.dosage,
-      takenAt: now,
-      imageUrl: base64Image,
-    );
-
-    await _logsRef.add(newLog.toMap());
-
-    if (currentConfig.remainingPills > 0) {
-      await _configRef.update({
-        'remaining_pills': currentConfig.remainingPills - 1,
-      });
-    }
-  }
 
   Stream<List<MedicationLog>> getMedicationLogsStream() {
     return _logsRef
@@ -71,5 +44,36 @@ class FirebaseService {
       await doc.reference.delete();
     }
     await _configRef.delete();
+  }
+
+  // Xác nhận đã uống thuốc: Mã hóa ảnh thành Base64 -> Lưu thẳng vào Firestore -> Trừ 1 viên
+  Future<void> confirmMedicationTaken({
+    required MedicationConfig currentConfig,
+    required File imageFile,
+    required int doseIndexToday, // Cữ thứ mấy trong ngày (1, 2, 3...)
+  }) async {
+    final DateTime now = DateTime.now();
+    final bytes = await imageFile.readAsBytes();
+    final String base64Image = base64Encode(bytes);
+
+    final newLog = MedicationLog(
+      id: '',
+      medName: currentConfig.medName,
+      strengthMg: currentConfig.strengthMg,
+      dosage:
+          '${currentConfig.pillsPerDose} viên (Cữ $doseIndexToday/${currentConfig.dosesPerDay})',
+      takenAt: now,
+      imageUrl: base64Image,
+    );
+    await _logsRef.add(newLog.toMap());
+
+    // Trừ đi đúng số viên của 1 lần uống (không để âm)
+    final newRemaining =
+        (currentConfig.remainingPills - currentConfig.pillsPerDose).clamp(
+          0,
+          currentConfig.totalPills,
+        );
+
+    await _configRef.update({'remaining_pills': newRemaining});
   }
 }

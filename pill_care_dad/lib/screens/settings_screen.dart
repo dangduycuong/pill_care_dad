@@ -1,304 +1,292 @@
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' as m;
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 
-import '../models/medication_config.dart';
-import '../services/alarm_service.dart';
+import '../cubits/settings/settings_cubit.dart';
+import '../cubits/settings/settings_state.dart';
 import '../services/firebase_service.dart';
+import '../widgets/alarm_time_selector.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends m.StatefulWidget {
   const SettingsScreen({super.key});
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  m.State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _medNameController = TextEditingController();
-  final _strengthMgController = TextEditingController();
-  final _dosageController = TextEditingController();
-  final _pillsController = TextEditingController(text: '30');
-  DateTime _startDate = DateTime.now();
-  TimeOfDay _selectedTime = const TimeOfDay(hour: 8, minute: 0);
-
-  final FirebaseService _firebaseService = FirebaseService();
-  bool _isSaving = false;
+class _SettingsScreenState extends m.State<SettingsScreen> {
+  final _formKey = m.GlobalKey<m.FormState>();
+  final _medNameController = m.TextEditingController();
+  final _strengthMgController = m.TextEditingController();
+  final _pillsPerDoseController = m.TextEditingController(text: '1');
+  final _totalPillsController = m.TextEditingController(text: '30');
+  final _firebaseService = FirebaseService();
+  late final SettingsCubit _cubit;
 
   @override
   void initState() {
     super.initState();
-    _loadCurrentConfig();
+    _cubit = SettingsCubit(_firebaseService);
+    _loadConfig();
   }
 
-  Future<void> _loadCurrentConfig() async {
+  Future<void> _loadConfig() async {
     final config = await _firebaseService.getMedicationConfigStream().first;
     if (config != null && mounted) {
-      setState(() {
-        _medNameController.text = config.medName;
-        // Cắt chữ " mg" nếu có để hiện số gọn gàng trong ô nhập
-        _strengthMgController.text = config.strengthMg
-            .replaceAll(' mg', '')
-            .trim();
-        _dosageController.text = config.dosage;
-        _pillsController.text = config.remainingPills.toString();
-        _startDate = config.startDate;
-        _selectedTime = TimeOfDay(
-          hour: config.alarmHour,
-          minute: config.alarmMinute,
-        );
-      });
+      _medNameController.text = config.medName;
+      _strengthMgController.text = config.strengthMg
+          .replaceAll(' mg', '')
+          .trim();
+      _pillsPerDoseController.text = config.pillsPerDose.toString();
+      _totalPillsController.text = config.remainingPills.toString();
+      _cubit.initFromConfig(config);
     }
-  }
-
-  Future<void> _pickStartDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      locale: const Locale('vi', 'VN'),
-      initialDate: _startDate,
-      firstDate: DateTime(2024),
-      lastDate: DateTime(2030),
-    );
-    if (picked != null) {
-      setState(() => _startDate = picked);
-    }
-  }
-
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _selectedTime,
-    );
-    if (picked != null) {
-      setState(() => _selectedTime = picked);
-    }
-  }
-
-  Future<void> _saveSettings() async {
-    if (!_formKey.currentState!.validate()) return;
-
-    setState(() => _isSaving = true);
-    try {
-      final rawMg = _strengthMgController.text.trim();
-      final formattedMg = rawMg.isEmpty ? '' : '$rawMg mg';
-      final totalPills = int.parse(_pillsController.text.trim());
-
-      final config = MedicationConfig(
-        medName: _medNameController.text.trim(),
-        strengthMg: formattedMg,
-        dosage: _dosageController.text.trim(),
-        totalPills: totalPills,
-        remainingPills: totalPills,
-        startDate: _startDate,
-        alarmHour: _selectedTime.hour,
-        alarmMinute: _selectedTime.minute,
-      );
-
-      await _firebaseService.saveMedicationConfig(config);
-
-      await AlarmService.scheduleDailyAlarm(
-        hour: config.alarmHour,
-        minute: config.alarmMinute,
-        medName: formattedMg.isNotEmpty
-            ? '${config.medName} ($formattedMg)'
-            : config.medName,
-        dosage: config.dosage,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('✅ Đã cập nhật đợt thuốc mới & đặt báo thức!'),
-          backgroundColor: Colors.green,
-        ),
-      );
-      Navigator.pop(context);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Lỗi khi lưu: $e'), backgroundColor: Colors.red),
-      );
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
-    }
-  }
-
-  Widget _deleteButton(BuildContext context) {
-    return OutlinedButton.icon(
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.red,
-        side: const BorderSide(color: Colors.red),
-        padding: const EdgeInsets.symmetric(vertical: 14),
-      ),
-      onPressed: () async {
-        await _firebaseService.resetAllDevData();
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('🗑️ Đã xóa sạch toàn bộ dữ liệu test!'),
-          ),
-        );
-        Navigator.pop(context);
-      },
-      icon: const Icon(Icons.delete_forever),
-      label: const Text(
-        'XÓA SẠCH DỮ LIỆU TEST (DEV)',
-        style: TextStyle(fontSize: 16),
-      ),
-    );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final timeFormatted =
-        '${_selectedTime.hour.toString().padLeft(2, '0')}:${_selectedTime.minute.toString().padLeft(2, '0')}';
+  void dispose() {
+    _cubit.close();
+    super.dispose();
+  }
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Cập Nhật Đợt Thuốc Mới',
-          style: TextStyle(fontSize: 22),
-        ),
-        backgroundColor: Colors.teal,
-        foregroundColor: Colors.white,
-      ),
-      body: Form(
-        key: _formKey,
-        child: ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            TextFormField(
-              controller: _medNameController,
-              style: const TextStyle(fontSize: 20),
-              decoration: const InputDecoration(
-                labelText: 'Tên thuốc',
-                border: OutlineInputBorder(),
+  @override
+  m.Widget build(m.BuildContext context) {
+    return BlocProvider.value(
+      value: _cubit,
+      child: BlocConsumer<SettingsCubit, SettingsState>(
+        listener: (context, state) {
+          if (state.errorMessage != null) {
+            m.ScaffoldMessenger.of(context).showSnackBar(
+              m.SnackBar(
+                content: m.Text(state.errorMessage!),
+                backgroundColor: m.Colors.red,
               ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Vui lòng nhập tên thuốc'
-                  : null,
-            ),
-            const SizedBox(height: 18),
-            // Ô nhập hàm lượng miligam
-            TextFormField(
-              controller: _strengthMgController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              style: const TextStyle(fontSize: 20),
-              decoration: const InputDecoration(
-                labelText: 'Hàm lượng mỗi viên (VD: 400)',
-                suffixText: 'mg',
-                suffixStyle: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.teal,
+            );
+          }
+          if (state.isSavedSuccess) {
+            m.ScaffoldMessenger.of(context).showSnackBar(
+              const m.SnackBar(
+                content: m.Text(
+                  '✅ Đã cập nhật đợt thuốc & đặt toàn bộ giờ báo thức!',
                 ),
-                border: OutlineInputBorder(),
+                backgroundColor: m.Colors.green,
               ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Vui lòng nhập số miligam'
-                  : null,
+            );
+            m.Navigator.pop(context);
+          }
+        },
+        builder: (context, state) {
+          return m.Scaffold(
+            appBar: m.AppBar(
+              title: const m.Text(
+                'Cập Nhật Đợt Thuốc Mới',
+                style: m.TextStyle(fontSize: 22),
+              ),
+              backgroundColor: m.Colors.teal,
+              foregroundColor: m.Colors.white,
             ),
-            const SizedBox(height: 18),
-            TextFormField(
-              controller: _dosageController,
-              style: const TextStyle(fontSize: 20),
-              decoration: const InputDecoration(
-                labelText: 'Liều lượng mỗi ngày (VD: 1 viên)',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) => (v == null || v.trim().isEmpty)
-                  ? 'Vui lòng nhập liều lượng'
-                  : null,
-            ),
-            const SizedBox(height: 18),
-            TextFormField(
-              controller: _pillsController,
-              keyboardType: TextInputType.number,
-              style: const TextStyle(fontSize: 20),
-              decoration: const InputDecoration(
-                labelText: 'Số viên được phát đợt này (VD: 30)',
-                border: OutlineInputBorder(),
-              ),
-              validator: (v) => (v == null || int.tryParse(v) == null)
-                  ? 'Vui lòng nhập số hợp lệ'
-                  : null,
-            ),
-            const SizedBox(height: 18),
-            ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Colors.grey),
-              ),
-              leading: const Icon(
-                Icons.calendar_today,
-                color: Colors.teal,
-                size: 30,
-              ),
-              title: const Text(
-                'Ngày bắt đầu uống đợt này',
-                style: TextStyle(fontSize: 18),
-              ),
-              subtitle: Text(
-                DateFormat('dd/MM/yyyy').format(_startDate),
-                style: const TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.teal,
-                ),
-              ),
-              trailing: const Icon(Icons.edit),
-              onTap: _pickStartDate,
-            ),
-            const SizedBox(height: 18),
-            ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: Colors.grey),
-              ),
-              leading: const Icon(Icons.alarm, color: Colors.teal, size: 32),
-              title: const Text(
-                'Giờ nhắc uống thuốc hàng ngày',
-                style: TextStyle(fontSize: 18),
-              ),
-              subtitle: Text(
-                timeFormatted,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.teal,
-                ),
-              ),
-              trailing: const Icon(Icons.edit),
-              onTap: _pickTime,
-            ),
-            const SizedBox(height: 30),
-            SizedBox(
-              height: 60,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.teal,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: _isSaving ? null : _saveSettings,
-                child: _isSaving
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text(
-                        'BẮT ĐẦU ĐỢT THUỐC MỚI',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
+            body: m.Form(
+              key: _formKey,
+              child: m.ListView(
+                padding: const m.EdgeInsets.all(20),
+                children: [
+                  m.TextFormField(
+                    controller: _medNameController,
+                    style: const m.TextStyle(fontSize: 20),
+                    decoration: const m.InputDecoration(
+                      labelText: 'Tên thuốc',
+                      border: m.OutlineInputBorder(),
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Vui lòng nhập tên thuốc'
+                        : null,
+                  ),
+                  const m.SizedBox(height: 16),
+                  m.TextFormField(
+                    controller: _strengthMgController,
+                    keyboardType: const m.TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    style: const m.TextStyle(fontSize: 20),
+                    decoration: const m.InputDecoration(
+                      labelText: 'Hàm lượng mỗi viên (VD: 400)',
+                      suffixText: 'mg',
+                      border: m.OutlineInputBorder(),
+                    ),
+                    validator: (v) => (v == null || v.trim().isEmpty)
+                        ? 'Vui lòng nhập số miligam'
+                        : null,
+                  ),
+                  const m.SizedBox(height: 16),
+                  m.Row(
+                    children: [
+                      m.Expanded(
+                        child: m.TextFormField(
+                          controller: _pillsPerDoseController,
+                          keyboardType: m.TextInputType.number,
+                          style: const m.TextStyle(fontSize: 20),
+                          decoration: const m.InputDecoration(
+                            labelText: 'Số viên / 1 lần',
+                            border: m.OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              (v == null || (int.tryParse(v) ?? 0) <= 0)
+                              ? 'Nhập số > 0'
+                              : null,
                         ),
                       ),
+                      const m.SizedBox(width: 12),
+                      m.Expanded(
+                        child: m.TextFormField(
+                          controller: _totalPillsController,
+                          keyboardType: m.TextInputType.number,
+                          style: const m.TextStyle(fontSize: 20),
+                          decoration: const m.InputDecoration(
+                            labelText: 'Tổng viên được phát',
+                            border: m.OutlineInputBorder(),
+                          ),
+                          validator: (v) =>
+                              (v == null || (int.tryParse(v) ?? 0) <= 0)
+                              ? 'Nhập số > 0'
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const m.SizedBox(height: 18),
+                  m.ListTile(
+                    shape: m.RoundedRectangleBorder(
+                      borderRadius: m.BorderRadius.circular(12),
+                      side: const m.BorderSide(color: m.Colors.grey),
+                    ),
+                    leading: const m.Icon(
+                      m.Icons.calendar_today,
+                      color: m.Colors.teal,
+                      size: 30,
+                    ),
+                    title: const m.Text(
+                      'Ngày bắt đầu uống đợt này',
+                      style: m.TextStyle(fontSize: 18),
+                    ),
+                    subtitle: m.Text(
+                      DateFormat('dd/MM/yyyy').format(state.startDate),
+                      style: const m.TextStyle(
+                        fontSize: 22,
+                        fontWeight: m.FontWeight.bold,
+                        color: m.Colors.teal,
+                      ),
+                    ),
+                    trailing: const m.Icon(m.Icons.edit),
+                    onTap: () async {
+                      final picked = await m.showDatePicker(
+                        context: context,
+                        locale: const m.Locale('vi', 'VN'),
+                        initialDate: state.startDate,
+                        firstDate: DateTime(2024),
+                        lastDate: DateTime(2030),
+                      );
+                      if (picked != null) _cubit.updateStartDate(picked);
+                    },
+                  ),
+                  const m.SizedBox(height: 20),
+                  AlarmTimeSelector(
+                    alarmTimes: state.alarmTimes,
+                    onAddTime: () async {
+                      final picked = await m.showTimePicker(
+                        context: context,
+                        initialTime: const m.TimeOfDay(hour: 20, minute: 0),
+                      );
+                      if (picked != null) {
+                        _cubit.addAlarmTime(
+                          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
+                        );
+                      }
+                    },
+                    onEditTime: (index) async {
+                      final parts = state.alarmTimes[index].split(':');
+                      final picked = await m.showTimePicker(
+                        context: context,
+                        initialTime: m.TimeOfDay(
+                          hour: int.parse(parts[0]), // <-- Thêm [0]
+                          minute: int.parse(parts[1]), // <-- Thêm [1]
+                        ),
+                      );
+                      if (picked != null) {
+                        _cubit.editAlarmTime(
+                          index,
+                          '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}',
+                        );
+                      }
+                    },
+
+                    onRemoveTime: _cubit.removeAlarmTime,
+                  ),
+                  const m.SizedBox(height: 28),
+                  m.SizedBox(
+                    height: 60,
+                    child: m.ElevatedButton(
+                      style: m.ElevatedButton.styleFrom(
+                        backgroundColor: m.Colors.teal,
+                        foregroundColor: m.Colors.white,
+                      ),
+                      onPressed: state.isSaving
+                          ? null
+                          : () {
+                              if (!_formKey.currentState!.validate()) return;
+                              _cubit.saveSettings(
+                                medName: _medNameController.text.trim(),
+                                rawMg: _strengthMgController.text.trim(),
+                                pillsPerDose: int.parse(
+                                  _pillsPerDoseController.text.trim(),
+                                ),
+                                totalPills: int.parse(
+                                  _totalPillsController.text.trim(),
+                                ),
+                              );
+                            },
+                      child: state.isSaving
+                          ? const m.CircularProgressIndicator(
+                              color: m.Colors.white,
+                            )
+                          : const m.Text(
+                              'BẮT ĐẦU ĐỢT THUỐC MỚI',
+                              style: m.TextStyle(
+                                fontSize: 20,
+                                fontWeight: m.FontWeight.bold,
+                              ),
+                            ),
+                    ),
+                  ),
+                  if (kDebugMode) ...[
+                    const m.SizedBox(height: 24),
+                    m.OutlinedButton.icon(
+                      style: m.OutlinedButton.styleFrom(
+                        foregroundColor: m.Colors.red,
+                        side: const m.BorderSide(color: m.Colors.red),
+                        padding: const m.EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      onPressed: () async {
+                        await _firebaseService.resetAllDevData();
+                        if (!context.mounted) return;
+                        m.ScaffoldMessenger.of(context).showSnackBar(
+                          const m.SnackBar(
+                            content: m.Text(
+                              '🗑️ Đã xóa sạch toàn bộ dữ liệu test!',
+                            ),
+                          ),
+                        );
+                        m.Navigator.pop(context);
+                      },
+                      icon: const m.Icon(m.Icons.delete_forever),
+                      label: const m.Text('XÓA SẠCH DỮ LIỆU TEST (DEV)'),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (kDebugMode) ...[
-              const SizedBox(height: 24),
-              _deleteButton(context),
-            ],
-          ],
-        ),
+          );
+        },
       ),
     );
   }
