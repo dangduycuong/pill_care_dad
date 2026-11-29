@@ -9,7 +9,8 @@ class CameraService {
     final XFile? photo = await _picker.pickImage(
       source: ImageSource.camera,
       preferredCameraDevice: CameraDevice.rear,
-      imageQuality: 60, // Nén còn 60% (~200KB) giúp upload cực nhanh mà vẫn nhìn rõ viên thuốc
+      maxWidth: 600, // Thu nhỏ chiều ngang còn 600px (vẫn rất rõ nét)
+      imageQuality: 50, // Nén 50% -> ảnh chỉ nặng khoảng 40-60KB
     );
 
     if (photo == null) return null;

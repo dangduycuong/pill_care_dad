@@ -1,38 +1,55 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    hide GlobalCupertinoLocalizations;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' hide GlobalMaterialLocalizations;
 
 import 'firebase_options.dart';
+import 'screens/home_screen.dart';
+import 'services/alarm_service.dart';
 
 void main() async {
-  // Bắt buộc phải có dòng này trước khi gọi Firebase
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Khởi tạo Firebase theo cấu hình vừa tạo ở Bước 1
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  try {
+    await Firebase.initializeApp(
+      options: DefaultFirebaseOptions.currentPlatform,
+    );
+  } catch (e) {
+    debugPrint('Lỗi Firebase: $e');
+  }
 
-  runApp(const MyApp());
+  try {
+    await AlarmService.init();
+  } catch (e) {
+    debugPrint('Lỗi Alarm: $e');
+  }
+
+  runApp(const PillCareDadApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class PillCareDadApp extends StatelessWidget {
+  const PillCareDadApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Nhắc Uống Thuốc',
       debugShowCheckedModeBanner: false,
+      // Bỏ từ khóa "const" ở danh sách dưới đây:
+      localizationsDelegates: [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('vi', 'VN')],
+      locale: const Locale('vi', 'VN'),
+
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
         useMaterial3: true,
       ),
-      home: const Scaffold(
-        body: Center(
-          child: Text(
-            'Kết nối Firebase thành công!',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ),
+      home: const HomeScreen(),
     );
   }
 }

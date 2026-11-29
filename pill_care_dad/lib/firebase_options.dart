@@ -56,7 +56,6 @@ class DefaultFirebaseOptions {
     projectId: 'pill-care-dad',
     storageBucket: 'pill-care-dad.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBUJRBSD6XqAfJK4P9rIdrit3OgiZ305u0',
     appId: '1:1059327430944:ios:de12865581309adc9c4745',
